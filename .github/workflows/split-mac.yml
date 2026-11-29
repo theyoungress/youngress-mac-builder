@@ -64,9 +64,13 @@ jobs:
           quiet "$snap" "$shots/1-gentle-vocal-2x.png" --scale 2 --seconds 2.75 --preset "Gentle Vocal" --store
           quiet "$snap" "$shots/2-harsh-s-rescue.png" --seconds 2.75 --preset "Harsh S Rescue"
           # BP key, HF ONLY, FREQ dragged up 65 px, LISTEN, IN (the same presses give this state on Windows 1.0.1)
-          "$snap" "$shots/3-pressed.png" --seconds 1 --do "click 178 351; click 843 351; drag 145 205 145 140; click 306 351; click 944 46" > "$RUNNER_TEMP/pressed.txt"
+          "$snap" "$shots/3-pressed.png" --seconds 1 --do "click 178 351; click 843 351; drag 145 205 145 140; click 306 351; click 944 46" > "$RUNNER_TEMP/pressed.txt" 2>&1 || { cat "$RUNNER_TEMP/pressed.txt" >> "$log"; exit 1; }
           cat "$RUNNER_TEMP/pressed.txt" >> "$log"
           for want in "type Band Pass" "hfonly On" "listen On" "freq 12.6 kHz" "bypass Out"; do grep -q "$want" "$RUNNER_TEMP/pressed.txt"; done
+          # 40 trackpad-sized scroll steps (1/512 of a notch) on RANGE add up to a turn: 8.0 -> 8.8 dB, as on Windows
+          "$snap" "$shots/4-wheel.png" --seconds 0.5 --do "wheel 531 205 0.00195 40" > "$RUNNER_TEMP/wheel.txt" 2>&1 || { cat "$RUNNER_TEMP/wheel.txt" >> "$log"; exit 1; }
+          cat "$RUNNER_TEMP/wheel.txt" >> "$log"
+          grep -q "range 8.8 dB" "$RUNNER_TEMP/wheel.txt"
           phase "check bundles, ad-hoc sign"
           for b in "$vst3" "$au"; do
             bin="$b/Contents/MacOS/SPLIT"
