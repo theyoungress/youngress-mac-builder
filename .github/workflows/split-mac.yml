@@ -1,0 +1,107 @@
+name: SPLIT macOS
+
+# Builds SPLIT (a JUCE 8 + CMake project) for macOS on GitHub's free public-repo Mac runners, like
+# the other *-mac.yml here: the private source comes in with a read-only deploy key, all output goes
+# to a log in a private draft release, and the finished package is a private draft too.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Source commit or branch"
+        default: main
+
+permissions:
+  contents: write
+
+jobs:
+  split:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: theyoungress/split
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.SPLIT_SOURCE_KEY }}
+          persist-credentials: false
+          path: src
+
+      - name: Build, test (DSP, host, art, fuzz, editor pictures), sign, validate (auval) and package
+        working-directory: src
+        timeout-minutes: 70
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/build.log"; : > "$log"
+          phase() { echo "== $1" | tee -a "$log"; }
+          quiet() { "$@" >> "$log" 2>&1; }
+          phase configure
+          quiet cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release
+          phase build
+          quiet cmake --build build-macos --config Release --parallel 4 --target Split_VST3 Split_AU SplitCheck_VST3 SplitTests SplitHostTest SplitSnapshot
+          art=build-macos/Split_artefacts/Release
+          vst3="$art/VST3/SPLIT.vst3"; au="$art/AU/SPLIT.component"
+          check=build-macos/SplitCheck_artefacts/Release/VST3/SPLIT.vst3
+          phase "DSP checks"
+          quiet build-macos/SplitTests_artefacts/Release/SplitTests
+          phase "host test on the test build and the shipped build (scan, audio, latency, state, editor)"
+          quiet build-macos/SplitHostTest_artefacts/Release/SplitHostTest "$check"
+          quiet build-macos/SplitHostTest_artefacts/Release/SplitHostTest "$vst3" --shipped
+          phase "the shipped build has no test switch"
+          python3 - "$vst3/Contents/MacOS/SPLIT" "$au/Contents/MacOS/SPLIT" <<'PY'
+          import sys
+          for path in sys.argv[1:]:
+              data = open(path, 'rb').read()
+              for marker in ('SPLIT_ASSERT_LOG', 'SPLIT_TEST'):
+                  for enc in ('ascii', 'utf-16-le', 'utf-32-le'):
+                      assert marker.encode(enc) not in data, f'{marker} ({enc}) is in {path}'
+          PY
+          phase "knob pictures as the Mac joins them, and the editor fuzzed"
+          shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"; snap=build-macos/SplitSnapshot_artefacts/Release/SplitSnapshot
+          quiet "$snap" "$shots/art.png" --check-art
+          quiet "$snap" "$shots/fuzz-a.png" --seconds 1 --fuzz 3000 --seed 11
+          quiet "$snap" "$shots/fuzz-b.png" --seconds 1 --set hfonly=1 --set listen=1 --fuzz 3000 --seed 12
+          phase "editor pictures as the Mac draws them, and the controls pressed"
+          quiet "$snap" "$shots/1-gentle-vocal-2x.png" --scale 2 --seconds 2.75 --preset "Gentle Vocal" --store
+          quiet "$snap" "$shots/2-harsh-s-rescue.png" --seconds 2.75 --preset "Harsh S Rescue"
+          # BP key, HF ONLY, FREQ dragged up 65 px, LISTEN, IN (the same presses give this state on Windows 1.0.1)
+          "$snap" "$shots/3-pressed.png" --seconds 1 --do "click 178 351; click 843 351; drag 145 205 145 140; click 306 351; click 944 46" > "$RUNNER_TEMP/pressed.txt"
+          cat "$RUNNER_TEMP/pressed.txt" >> "$log"
+          for want in "type Band Pass" "hfonly On" "listen On" "freq 12.6 kHz" "bypass Out"; do grep -q "$want" "$RUNNER_TEMP/pressed.txt"; done
+          phase "check bundles, ad-hoc sign"
+          for b in "$vst3" "$au"; do
+            bin="$b/Contents/MacOS/SPLIT"
+            archs=$(lipo -archs "$bin"); echo "$b: $archs" >> "$log"
+            [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
+            quiet codesign --force --sign - "$b"
+            quiet codesign --verify --strict "$b"
+          done
+          nm -gU "$vst3/Contents/MacOS/SPLIT" > "$RUNNER_TEMP/exports.txt"   # (grep -q on a pipe trips pipefail)
+          for s in _GetPluginFactory _bundleEntry _bundleExit; do grep -q "$s" "$RUNNER_TEMP/exports.txt"; done
+          phase auval
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          quiet ditto "$au" ~/Library/Audio/Plug-Ins/Components/SPLIT.component
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Splt Apho > "$RUNNER_TEMP/auval.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/auval.txt" >> "$log"
+          grep -q "AU VALIDATION SUCCEEDED" "$RUNNER_TEMP/auval.txt"
+          phase package
+          version=$(sed -nE 's/^project\(Split VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          mkdir -p pkg/SPLIT
+          ditto "$vst3" pkg/SPLIT/SPLIT.vst3
+          ditto "$au" pkg/SPLIT/SPLIT.component
+          cp release/LICENSE.txt release/THIRD-PARTY-NOTICES.txt release/README.txt "release/Install on Mac.txt" pkg/SPLIT/
+          ditto -c -k --sequesterRsrc --keepParent pkg/SPLIT "$RUNNER_TEMP/SPLIT-$version-Mac.zip"
+          ls -l "$RUNNER_TEMP/SPLIT-$version-Mac.zip" >> "$log"
+          [ "$(stat -f%z "$RUNNER_TEMP/SPLIT-$version-Mac.zip")" -lt 50000000 ]
+          phase "done: SPLIT $version"
+
+      - name: Stage the package, editor pictures and log as a private draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=("$RUNNER_TEMP/build.log")
+          for f in "$RUNNER_TEMP"/SPLIT-*-Mac.zip; do [ -f "$f" ] && files+=("$f"); done
+          if [ -d "$RUNNER_TEMP/shots" ]; then (cd "$RUNNER_TEMP" && zip -q -r editor-pictures.zip shots) && files+=("$RUNNER_TEMP/editor-pictures.zip"); fi
+          gh release create "split-mac-${{ github.run_id }}" --draft --title "SPLIT macOS (run ${{ github.run_id }})" \
+            --notes "Job status: ${{ job.status }}. Universal VST3 + AU, ad-hoc signed." "${files[@]}" -R "$GITHUB_REPOSITORY"
