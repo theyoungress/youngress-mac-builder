@@ -79,7 +79,7 @@ jobs:
           cat "$RUNNER_TEMP/auval.txt" >> "$log"
           grep -q "AU VALIDATION SUCCEEDED" "$RUNNER_TEMP/auval.txt"
           phase package
-          version=$(sed -nE 's/^project\(Photic VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          version=$(sed -nE 's/^#define PHOTIC_VERSION "([0-9.]+)".*/\1/p' Source/PluginProcessor.h)
           mkdir -p "pkg/PHOTIC"
           ditto "$vst3" "pkg/PHOTIC/PHOTIC.vst3"
           ditto "$au" "pkg/PHOTIC/PHOTIC.component"
