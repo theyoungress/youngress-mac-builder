@@ -36,6 +36,8 @@ jobs:
           quiet() { "$@" >> "$log" 2>&1; }
           phase configure
           quiet cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release
+          # the null check SPLIT's CMakeLists adds to JUCE's VST3 wrapper (a host may answer with no context menu)
+          grep -q "IncrementRef::no }; if (! menu) return {};" build-macos/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
           phase build
           quiet cmake --build build-macos --config Release --parallel 4 --target Split_VST3 Split_AU SplitCheck_VST3 SplitTests SplitHostTest SplitSnapshot
           art=build-macos/Split_artefacts/Release
