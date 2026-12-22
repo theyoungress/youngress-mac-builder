@@ -9,14 +9,17 @@ on:
       ref:
         description: "Source commit or branch"
         default: main
+      runner:
+        description: "macos-15-intel or macos-15 (Apple silicon): the result is universal either way"
+        default: macos-15-intel
 
 permissions:
   contents: write
 
 jobs:
   zion:
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +31,7 @@ jobs:
 
       - name: Build, test, sign, validate (auval) and package
         working-directory: src
-        timeout-minutes: 35
+        timeout-minutes: 70
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/build.log"; : > "$log"
