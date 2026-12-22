@@ -9,13 +9,16 @@ on:
       ref:
         description: "Source commit or branch"
         default: main
+      runner:
+        description: "macos-15 (Apple silicon) or macos-15-intel: the plug-in is universal either way"
+        default: macos-15
 
 permissions:
   contents: write
 
 jobs:
   split:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +40,7 @@ jobs:
           phase configure
           quiet cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release
           # the null check SPLIT's CMakeLists adds to JUCE's VST3 wrapper (a host may answer with no context menu)
-          grep -q "IncrementRef::no }; if (! menu) return {};" build-macos/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+          grep -q "IncrementRef::no }; if (! menu) return {};" build-macos/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp || { echo "JUCE's null check for a missing host menu is not in this build" | tee -a "$log"; exit 1; }
           phase build
           quiet cmake --build build-macos --config Release --parallel 4 --target Split_VST3 Split_AU SplitCheck_VST3 SplitTests SplitHostTest SplitSnapshot
           art=build-macos/Split_artefacts/Release
