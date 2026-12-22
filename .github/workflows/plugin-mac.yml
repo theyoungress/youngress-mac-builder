@@ -1,0 +1,47 @@
+name: Plug-in macOS
+
+# One Mac build for the plug-ins that have no workflow of their own. The private source, with its own
+# mac.sh, comes in with a read-only deploy key; logs, pictures and the package go to a private draft release.
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "Store id (the branch mac/<id> holds the source)"
+        required: true
+      runner:
+        description: "macos-15-intel or macos-15 (Apple silicon): the result is universal either way"
+        default: macos-15-intel
+
+run-name: "${{ inputs.id }} macOS"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: theyoungress/photic
+          ref: mac/${{ inputs.id }}
+          ssh-key: ${{ secrets.PHOTIC_SOURCE_KEY }}
+          persist-credentials: false
+          path: src
+
+      - name: Build, test, validate and package
+        timeout-minutes: 110
+        run: bash src/mac.sh > /dev/null 2>&1
+
+      - name: Stage the results as a private draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ inputs.id }}
+        run: |
+          files=()
+          for f in "$RUNNER_TEMP"/build.log "$RUNNER_TEMP"/summary.txt "$RUNNER_TEMP"/*-Mac.zip; do [ -f "$f" ] && files+=("$f"); done
+          if [ -d "$RUNNER_TEMP/shots" ]; then (cd "$RUNNER_TEMP" && zip -q -r editor-pictures.zip shots) && files+=("$RUNNER_TEMP/editor-pictures.zip"); fi
+          gh release create "$ID-mac-${{ github.run_id }}" --draft --title "$ID macOS (run ${{ github.run_id }})" \
+            --notes "Job status: ${{ job.status }}. Universal VST3 + AU, ad-hoc signed." "${files[@]}" -R "$GITHUB_REPOSITORY"
