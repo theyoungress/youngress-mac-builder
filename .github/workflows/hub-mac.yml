@@ -9,14 +9,17 @@ on:
       ref:
         description: "Hub commit or branch"
         default: main
+      runner:
+        description: "macos-15 (Apple silicon) or macos-15-intel: the result is universal either way"
+        default: macos-15
 
 permissions:
   contents: write
 
 jobs:
   hub:
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +34,7 @@ jobs:
 
       - name: Build the Mac installer
         working-directory: src
-        timeout-minutes: 35
+        timeout-minutes: 90
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
