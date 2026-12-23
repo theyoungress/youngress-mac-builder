@@ -42,11 +42,11 @@ jobs:
           quiet cmake -G Xcode -B build/mac -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           phase "build the tests"
           quiet cmake --build build/mac --config Release --target MondayTests -- -quiet
-          TESTS=$(find build/mac -name MondayTests -type f -perm -111 | head -1)
+          TESTS=$(find build/mac -name MondayTests -type f -perm -111 ! -path "*Objects-normal*" | head -1)
           phase "headless tests"
           "$TESTS" > "$RUNNER_TEMP/tests.txt" 2>&1 || true
           tail -40 "$RUNNER_TEMP/tests.txt" >> "$log"
-          grep "checks passed" "$RUNNER_TEMP/tests.txt" | tee -a "$log" || true
+          grep "checks passed" "$RUNNER_TEMP/tests.txt" | tee -a "$log"   # no count: the tests never finished, so the build fails
           phase "Music DNA: the made-up benches (set against the same runs on Windows)"
           "$TESTS" --dna-conditions > "$RUNNER_TEMP/dna-conditions.txt" 2>&1 || echo "dna-conditions exit $?" >> "$log"
           "$TESTS" --dna-bench none none > "$RUNNER_TEMP/dna-bench.txt" 2>&1 || echo "dna-bench exit $?" >> "$log"
