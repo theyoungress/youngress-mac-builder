@@ -8,14 +8,20 @@ name: MONDAY macOS
 # here), and its in-app tests on made-up sounds, so their figures can be set against Windows'.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac machine (Intel starts sooner; the app is universal either way)
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 
 permissions:
   contents: write
 
 jobs:
   monday:
-    runs-on: macos-15
-    timeout-minutes: 120
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +32,7 @@ jobs:
 
       - name: Build, test, smoke-run, sign and package
         working-directory: src
-        timeout-minutes: 110
+        timeout-minutes: 230
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/build.log"; : > "$log"
