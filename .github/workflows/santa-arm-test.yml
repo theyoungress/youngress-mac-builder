@@ -1,0 +1,33 @@
+name: SANTA ARM engine test
+
+# Runs SANTA's engine test on a real 64-bit ARM processor. Apple silicon Mac runners are often not
+# available; the engine's ARM code (NEON) is the same on Linux. Test output stays out of the public log.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Source commit or branch"
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: theyoungress/SANTA
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.SANTA_SOURCE_KEY }}
+          persist-credentials: false
+          path: src
+      - name: Engine test
+        working-directory: src
+        run: |
+          uname -m
+          clang++ -std=c++20 -O2 -ISource Tests/ChorusTest.cpp -o "$RUNNER_TEMP/t" > "$RUNNER_TEMP/build.txt" 2>&1 || { echo "does not compile"; exit 1; }
+          "$RUNNER_TEMP/t" > "$RUNNER_TEMP/out.txt" 2>&1 || { grep -oE "FAIL line [0-9]+" "$RUNNER_TEMP/out.txt"; exit 1; }
+          grep -E "^(1.5 sound|SANTA engine checks)" "$RUNNER_TEMP/out.txt"
