@@ -44,6 +44,9 @@ jobs:
           phase "adapter test (parameters, engine-exact audio, state, licence, editor)"
           mkdir -p "$RUNNER_TEMP/shots"
           (cd "$RUNNER_TEMP" && "$OLDPWD/build-macos/PortableTest" shots) >> "$log" 2>&1
+          phase "engine test on this machine's own processor ($(uname -m))"
+          quiet clang++ -std=c++20 -O2 -ISource Tests/ChorusTest.cpp -o "$RUNNER_TEMP/ChorusTest"
+          quiet "$RUNNER_TEMP/ChorusTest"
           phase "check bundles, ad-hoc sign"
           vst3=build-macos/macOS/SANTA.vst3
           au="$(find build-macos -type d -name 'SANTA.component' | head -1)"
